@@ -1,0 +1,50 @@
+alembic==1.15.1
+asgi-correlation-id==4.3.4
+
+# Authentication & Security
+bcrypt==4.2.1
+
+# Web Framework & API
+fastapi==0.115.12
+
+# LangChain & AI/ML Libraries
+langchain==0.3.9
+langchain-community==0.3.7
+langchain-core==0.3.48
+langchain-openai==0.2.10
+
+# Additional LangChain packages (used in code)
+langchain-qdrant==0.2.0
+langchain-text-splitters==0.3.2
+langgraph==0.2.74
+
+# OpenAI
+openai==1.75.0
+psycopg==3.2.5
+psycopg2-binary==2.9.10
+
+# Data Validation & Settings
+pydantic[email]==2.11.5
+pydantic-settings==2.7.1
+
+# Configuration & Environment
+python-dotenv==1.0.0
+
+# JWT Token
+PyJWT==2.8.0
+
+# Utilities
+python-multipart==0.0.18
+
+# Vector Database
+qdrant-client==1.12.1
+
+# Database & ORM
+SQLAlchemy>=1.4,<2.0.36
+sse-starlette==1.8.2
+starlette==0.46.2
+
+# Logging & Monitoring
+structlog==25.2.0
+typing-extensions==4.13.2
+uvicorn==0.34.2

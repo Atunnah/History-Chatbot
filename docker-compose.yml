@@ -1,0 +1,270 @@
+version: '3.7'
+
+volumes:
+  pgdata:
+  logs:
+
+networks:
+  app-tier:
+    driver: bridge
+
+services:
+  minio:
+    image: quay.io/minio/minio
+    ports:
+      - 17000:9000
+      - 17001:9001
+    networks:
+      - app-tier
+    environment:
+      - MINIO_ROOT_USER=${MINIO__USERNAME}
+      - MINIO_ROOT_PASSWORD=${MINIO__PASSWORD}
+      - MINIO_PROMETHEUS_AUTH_TYPE=public
+    volumes:
+      - ./minio/data:/data
+    command: server /data --console-address ":9001"
+
+  postgres:
+    image: postgres:17.0-alpine
+    restart: always
+    ports:
+      - "15432:5432"
+    environment:
+      - POSTGRES_USER=${POSTGRES__USERNAME}
+      - POSTGRES_PASSWORD=${POSTGRES__PASSWORD}
+      - POSTGRES_DB=${POSTGRES__DB}
+    volumes:
+      - ./data/postgres:/var/lib/postgresql/data
+    networks:
+      - app-tier
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES__USERNAME} -d ${POSTGRES__DB}"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+    
+  qdrant:
+    image: qdrant/qdrant
+    ports:
+      - "6333:6333"
+    networks:
+      - app-tier
+    volumes:
+      - ./data/qdrant:/qdrant/storage
+
+  # Query Service
+  query-service:
+    build:
+      context: ./src/query
+      dockerfile: Dockerfile
+    ports:
+      - "8001:8000"
+    environment:
+      # OpenAI Settings
+      - OPENAI__API_KEY=${OPENAI__API_KEY}
+      - OPENAI__EMBEDDING_MODEL=${OPENAI__EMBEDDING_MODEL}
+      - OPENAI__MODEL_NAME=${OPENAI__MODEL_NAME}
+      - OPENAI__TEMPERATURE=${OPENAI__TEMPERATURE}
+
+      # AzureOpenAI Settings
+      - AZUREOPENAI__AZURE_API_KEY=${AZUREOPENAI__AZURE_API_KEY}
+      - AZUREOPENAI__AZURE_ENDPOINT=${AZUREOPENAI__AZURE_ENDPOINT}
+      - AZUREOPENAI__EMBEDDING_MODEL=${AZUREOPENAI__EMBEDDING_MODEL}
+      - AZUREOPENAI__AZUREAI_DEPLOYMENT=${AZUREOPENAI__AZUREAI_DEPLOYMENT}
+      - AZUREOPENAI__API_VERSION_LLM=${AZUREOPENAI__API_VERSION_LLM}
+      - AZUREOPENAI__API_VERSION_EMBEDDING=${AZUREOPENAI__API_VERSION_EMBEDDING}
+      - AZUREOPENAI__TEMPERATURE=${AZUREOPENAI__TEMPERATURE}
+
+      # Ollama Settings
+      - OLLAMA__BASE_URL=${OLLAMA__BASE_URL}
+      - OLLAMA__EMBEDDING_MODEL=${OLLAMA__EMBEDDING_MODEL}
+      - OLLAMA__MODEL_NAME=${OLLAMA__MODEL_NAME}
+      - OLLAMA__TEMPERATURE=${OLLAMA__TEMPERATURE}
+
+      # Groq Settings
+      - GROQ__API_KEY=${GROQ__API_KEY}
+      - GROQ__MODEL_NAME=${GROQ__MODEL_NAME}
+      - GROQ__TEMPERATURE=${GROQ__TEMPERATURE}
+
+      # Qdrant Settings
+      - QDRANT__HOST=${QDRANT__HOST}
+      - QDRANT__API_KEY=${QDRANT__API_KEY}
+      - QDRANT__COLLECTION_NAME=${QDRANT__COLLECTION_NAME}
+
+      # PostgreSQL Settings
+      - POSTGRES__HOST=${POSTGRES__HOST}
+      - POSTGRES__PORT=${POSTGRES__PORT}
+      - POSTGRES__USERNAME=${POSTGRES__USERNAME}
+      - POSTGRES__PASSWORD=${POSTGRES__PASSWORD}
+      - POSTGRES__DB=${POSTGRES__DB}
+      - POSTGRES__LIMIT=${POSTGRES__LIMIT}
+
+      # MinIO Settings
+      - MINIO__HOST=${MINIO__HOST}
+      - MINIO__USERNAME=${MINIO__USERNAME}
+      - MINIO__PASSWORD=${MINIO__PASSWORD}
+      - MINIO__SSL=${MINIO__SSL}
+      - MINIO__DEBUG=${MINIO__DEBUG}
+      - MINIO__BUCKET=${MINIO__BUCKET}
+
+      # Converter Settings
+      - CONVERTER__IMAGES_SCALE=${CONVERTER__IMAGES_SCALE}
+      - CONVERTER__GENERATE_PAGE_IMAGES=${CONVERTER__GENERATE_PAGE_IMAGES}
+      - CONVERTER__GENERATE_PICTURE_IMAGES=${CONVERTER__GENERATE_PICTURE_IMAGES}
+      - CONVERTER__DO_CODE_ENRICHMENT=${CONVERTER__DO_CODE_ENRICHMENT}
+
+      # Chunker Settings
+      - CHUNKER__MAX_TOKENS=${CHUNKER__MAX_TOKENS}
+      - CHUNKER__TOKENIZER=${CHUNKER__TOKENIZER}
+
+      # LangSmith Settings
+      - LANGSMITH_TRACING=${LANGSMITH_TRACING}
+      - LANGSMITH_ENDPOINT=${LANGSMITH_ENDPOINT}
+      - LANGSMITH_API_KEY=${LANGSMITH_API_KEY}
+      - LANGSMITH_PROJECT=${LANGSMITH_PROJECT}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - app-tier
+    restart: unless-stopped
+    volumes:
+      - ./logs:/app/logs
+
+  # Backend Service
+  backend-service:
+      build:
+        context: ./src/backend
+        dockerfile: Dockerfile
+      ports:
+        - "8003:8000"
+      environment:
+        # OpenAI Settings
+        - OPENAI__API_KEY=${OPENAI__API_KEY}
+        - OPENAI__EMBEDDING_MODEL=${OPENAI__EMBEDDING_MODEL}
+        - OPENAI__MODEL_NAME=${OPENAI__MODEL_NAME}
+        - OPENAI__TEMPERATURE=${OPENAI__TEMPERATURE}
+
+        # AzureOpenAI Settings
+        - AZUREOPENAI__AZURE_API_KEY=${AZUREOPENAI__AZURE_API_KEY}
+        - AZUREOPENAI__AZURE_ENDPOINT=${AZUREOPENAI__AZURE_ENDPOINT}
+        - AZUREOPENAI__EMBEDDING_MODEL=${AZUREOPENAI__EMBEDDING_MODEL}
+        - AZUREOPENAI__AZUREAI_DEPLOYMENT=${AZUREOPENAI__AZUREAI_DEPLOYMENT}
+        - AZUREOPENAI__API_VERSION_LLM=${AZUREOPENAI__API_VERSION_LLM}
+        - AZUREOPENAI__API_VERSION_EMBEDDING=${AZUREOPENAI__API_VERSION_EMBEDDING}
+        - AZUREOPENAI__TEMPERATURE=${AZUREOPENAI__TEMPERATURE}
+
+        # Qdrant Settings
+        - QDRANT__HOST=${QDRANT__HOST}
+        - QDRANT__API_KEY=${QDRANT__API_KEY}
+        - QDRANT__COLLECTION_NAME=${QDRANT__COLLECTION_NAME}
+
+        # PostgreSQL Settings
+        - POSTGRES__HOST=${POSTGRES__HOST}
+        - POSTGRES__PORT=${POSTGRES__PORT}
+        - POSTGRES__USERNAME=${POSTGRES__USERNAME}
+        - POSTGRES__PASSWORD=${POSTGRES__PASSWORD}
+        - POSTGRES__DB=${POSTGRES__DB}
+
+        # JWT Settings
+        - JWT__SECRET_KEY=${JWT__SECRET_KEY}
+        - JWT__EXPIRES_IN=${JWT__EXPIRES_IN}
+        - JWT__ALGORITHM=${JWT__ALGORITHM}
+
+        # MinIO Settings
+        - MINIO__HOST=${MINIO__HOST}
+        - MINIO__USERNAME=${MINIO__USERNAME}
+        - MINIO__PASSWORD=${MINIO__PASSWORD}
+        - MINIO__SSL=${MINIO__SSL}
+        - MINIO__DEBUG=${MINIO__DEBUG}
+        - MINIO__BUCKET=${MINIO__BUCKET}
+
+        # Converter Settings
+        - CONVERTER__IMAGES_SCALE=${CONVERTER__IMAGES_SCALE}
+        - CONVERTER__GENERATE_PAGE_IMAGES=${CONVERTER__GENERATE_PAGE_IMAGES}
+        - CONVERTER__GENERATE_PICTURE_IMAGES=${CONVERTER__GENERATE_PICTURE_IMAGES}
+        - CONVERTER__DO_CODE_ENRICHMENT=${CONVERTER__DO_CODE_ENRICHMENT}
+
+        # Chunker Settings
+        - CHUNKER__MAX_TOKENS=${CHUNKER__MAX_TOKENS}
+        - CHUNKER__TOKENIZER=${CHUNKER__TOKENIZER}
+      depends_on:
+        postgres:
+          condition: service_healthy
+        minio:
+          condition: service_started
+      networks:
+        - app-tier
+      restart: unless-stopped
+      volumes:
+        - ./logs:/app/logs
+
+  # Index Service
+  index-service:
+    build:
+      context: ./src/index
+      dockerfile: Dockerfile
+    ports:
+      - "8002:8000"
+    environment:
+      # OpenAI Settings
+      - OPENAI__API_KEY=${OPENAI__API_KEY}
+      - OPENAI__EMBEDDING_MODEL=${OPENAI__EMBEDDING_MODEL}
+      - OPENAI__MODEL_NAME=${OPENAI__MODEL_NAME}
+      - OPENAI__TEMPERATURE=${OPENAI__TEMPERATURE}
+
+      # AzureOpenAI Settings
+      - AZUREOPENAI__AZURE_API_KEY=${AZUREOPENAI__AZURE_API_KEY}
+      - AZUREOPENAI__AZURE_ENDPOINT=${AZUREOPENAI__AZURE_ENDPOINT}
+      - AZUREOPENAI__EMBEDDING_MODEL=${AZUREOPENAI__EMBEDDING_MODEL}
+      - AZUREOPENAI__AZUREAI_DEPLOYMENT=${AZUREOPENAI__AZUREAI_DEPLOYMENT}
+      - AZUREOPENAI__API_VERSION_LLM=${AZUREOPENAI__API_VERSION_LLM}
+      - AZUREOPENAI__API_VERSION_EMBEDDING=${AZUREOPENAI__API_VERSION_EMBEDDING}
+      - AZUREOPENAI__TEMPERATURE=${AZUREOPENAI__TEMPERATURE}
+
+      # Qdrant Settings
+      - QDRANT__HOST=${QDRANT__HOST}
+      - QDRANT__API_KEY=${QDRANT__API_KEY}
+      - QDRANT__COLLECTION_NAME=${QDRANT__COLLECTION_NAME}
+
+      # Ollama Settings
+      - OLLAMA__BASE_URL=${OLLAMA__BASE_URL}
+      - OLLAMA__EMBEDDING_MODEL=${OLLAMA__EMBEDDING_MODEL}
+      - OLLAMA__MODEL_NAME=${OLLAMA__MODEL_NAME}
+      - OLLAMA__TEMPERATURE=${OLLAMA__TEMPERATURE}
+
+      # PostgreSQL Settings
+      - POSTGRES__HOST=postgres
+      - POSTGRES__PORT=5432
+      - POSTGRES__USERNAME=${POSTGRES__USERNAME}
+      - POSTGRES__PASSWORD=${POSTGRES__PASSWORD}
+      - POSTGRES__DB=${POSTGRES__DB}
+
+      # MinIO Settings
+      - MINIO__HOST=minio:9000
+      - MINIO__USERNAME=${MINIO__USERNAME}
+      - MINIO__PASSWORD=${MINIO__PASSWORD}
+      - MINIO__SSL=${MINIO__SSL}
+      - MINIO__DEBUG=${MINIO__DEBUG}
+      - MINIO__BUCKET=${MINIO__BUCKET}
+
+      # Converter Settings
+      - CONVERTER__IMAGES_SCALE=${CONVERTER__IMAGES_SCALE}
+      - CONVERTER__GENERATE_PAGE_IMAGES=${CONVERTER__GENERATE_PAGE_IMAGES}
+      - CONVERTER__GENERATE_PICTURE_IMAGES=${CONVERTER__GENERATE_PICTURE_IMAGES}
+      - CONVERTER__DO_CODE_ENRICHMENT=${CONVERTER__DO_CODE_ENRICHMENT}
+
+      # Chunker Settings
+      - CHUNKER__MAX_TOKENS=${CHUNKER__MAX_TOKENS}
+      - CHUNKER__TOKENIZER=${CHUNKER__TOKENIZER}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      minio:
+        condition: service_started
+    networks:
+      - app-tier
+    restart: unless-stopped
+    volumes:
+      - ./logs:/app/logs
+      

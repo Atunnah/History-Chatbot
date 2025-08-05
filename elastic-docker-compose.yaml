@@ -1,0 +1,76 @@
+services:
+  elasticsearch:
+    image: bitnami/elasticsearch:8.15.3
+    ports:
+      - '9200:9200'
+      - '9300:9300'
+    environment:
+      - ELASTIC_PASSWORD=${ELASTIC_PASSWORD}
+      - KIBANA_PASSWORD=${KIBANA_PASSWORD}
+      - discovery.type=single-node
+      - xpack.security.http.ssl.enabled=false
+      - cluster.routing.allocation.disk.threshold_enabled=false
+    volumes:
+      - 'es_data:/bitnami/elasticsearch/data'
+
+  logstash:
+    image: bitnami/logstash:8.15.3
+    ports:
+      - '9600:9600'
+      - '5001:5001'
+    volumes:
+      - './logstash_data/logstash.conf:/bitnami/logstash/pipeline/logstash.conf:ro'
+    environment:
+      - ELASTIC_USER=elastic
+      - ELASTIC_PASSWORD=${ELASTIC_PASSWORD}
+      - ELASTIC_HOSTS=http://elasticsearch:9200
+    depends_on:
+      - elasticsearch
+
+  kibana:
+    image: bitnami/kibana:8.15.3
+    ports:
+      - '5601:5601'
+    volumes:
+      - 'kibana_data:/bitnami'
+    depends_on:
+      - elasticsearch
+    environment:
+      SERVER_NAME: kibana
+      ELASTICSEARCH_HOSTS: '["http://elasticsearch:9200"]'
+      ELASTICSEARCH_USERNAME: kibana_system
+      ELASTICSEARCH_PASSWORD: ${KIBANA_PASSWORD}
+
+  filebeat:
+    image: docker.elastic.co/beats/filebeat:8.15.3
+    user: root
+    volumes:
+      - ./filebeat.yml:/usr/share/filebeat/filebeat.yml:ro
+      - ./logs:/usr/share/filebeat/logs:ro
+    depends_on:
+      - logstash
+    environment:
+      - ELASTICSEARCH_HOSTS=http://elasticsearch:9200
+    command: ["--strict.perms=false"]
+
+volumes:
+  es_data:
+    driver: local
+    driver_opts:
+      type: 'none'
+      o: 'bind'
+      device: ${PWD}/es_data
+
+  logstash_data:
+    driver: local
+    driver_opts:
+      type: 'none'
+      o: 'bind'
+      device: ${PWD}/logstash_data
+
+  kibana_data:
+    driver: local
+    driver_opts:
+      type: 'none'
+      o: 'bind'
+      device: ${PWD}/kibana_data
